@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MORPHIFY // Pixel Rearrangement Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="tag">SYS.01</span>
+      <h1>MORPHIFY</h1>
+    </div>
+    <p class="subtitle">1-to-1 constrained pixel permutation &amp; particle solver</p>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Controls -->
+    <aside class="panel controls">
+      <div class="block">
+        <div class="block-header">
+          <span class="step-num">01</span>
+          <h2>SOURCE IMAGE</h2>
+        </div>
+        <div class="media-row">
+          <div class="thumb-wrap skeleton" id="srcThumbWrap">
+            <canvas id="srcPreview" width="96" height="96"></canvas>
+          </div>
+          <div class="media-actions">
+            <label class="btn">
+              CHOOSE FILE
+              <input type="file" id="srcInput" accept="image/*" hidden />
+            </label>
+            <div class="preset-grid">
+              <button class="btn chip active" data-target="src" data-preset="dusk">Dusk</button>
+              <button class="btn chip" data-target="src" data-preset="tide">Tide</button>
+              <button class="btn chip" data-target="src" data-preset="grid">Checker</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-header">
+          <span class="step-num">02</span>
+          <h2>TARGET REFERENCE</h2>
+        </div>
+        <div class="media-row">
+          <div class="thumb-wrap skeleton" id="dstThumbWrap">
+            <canvas id="dstPreview" width="96" height="96"></canvas>
+          </div>
+          <div class="media-actions">
+            <label class="btn">
+              CHOOSE FILE
+              <input type="file" id="dstInput" accept="image/*" hidden />
+            </label>
+            <div class="preset-grid">
+              <button class="btn chip active" data-target="dst" data-preset="cat">Cat</button>
+              <button class="btn chip" data-target="dst" data-preset="portrait">Mask</button>
+              <button class="btn chip" data-target="dst" data-preset="emblem">Emblem</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="block params">
+        <div class="block-header">
+          <span class="step-num">03</span>
+          <h2>SOLVER PARAMETERS</h2>
+        </div>
+
+        <div class="control-item">
+          <div class="control-label">
+            <span>MINIMAL SHIFT (PROXIMITY)</span>
+            <output id="proxVal">2.2</output>
+          </div>
+          <input type="range" id="proxSlider" min="0.2" max="5.0" step="0.1" value="2.2" />
+        </div>
+
+        <div class="control-item">
+          <div class="control-label">
+            <span>PLAYBACK VELOCITY</span>
+            <output id="speedVal">0.35x</output>
+          </div>
+          <input type="range" id="speedSlider" min="0.1" max="1.5" step="0.05" value="0.35" />
+        </div>
+
+        <div class="control-item">
+          <div class="control-label">
+            <span>MATRIX RESOLUTION</span>
+            <output id="sizeVal">96x96</output>
+          </div>
+          <select id="sizeSelect">
+            <option value="64">64 x 64 (Coarse / Fast)</option>
+            <option value="80">80 x 80 (Standard)</option>
+            <option value="96" selected>96 x 96 (Fine)</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="solveBtn" class="btn primary">RUN REARRANGEMENT</button>
+    </aside>
+
+    <!-- Right Column: Viewport -->
+    <section class="panel stage">
+      <div class="stage-bar">
+        <div class="transport">
+          <button id="playPauseBtn" class="btn" disabled>PAUSE</button>
+          <button id="reverseBtn" class="btn" disabled>REVERSE</button>
+        </div>
+        <button id="saveGifBtn" class="btn" disabled>EXPORT .GIF</button>
+      </div>
+
+      <div class="canvas-frame" id="canvasFrame">
+        <div class="stage-skeleton" id="stageSkeleton" hidden>
+          <div class="skeleton-grid"></div>
+          <span class="skeleton-label" id="skeletonLabel">COMPUTING PERMUTATION...</span>
+        </div>
+        <canvas id="mainCanvas" width="480" height="480"></canvas>
+      </div>
+
+      <div class="telemetry">
+        <span id="statusText">READY — LOAD IMAGES OR RUN DEFAULT MATRIX</span>
+        <span id="statsText">MOVED: --% | DIST: -- PX</span>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
