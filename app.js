@@ -299,4 +299,255 @@ function startPhysicsAnimation(srcRGBA, slotToSrc, size) {
     if (srcToSlot[i] !== i) {
       moving[i] = 1;
       vx[i] = (Math.random() - 0.5) * 0.2;
-      vy[i] = (Math.random() - 0.5)
+      vy[i] = (Math.random() - 0.5) * 0.2;
+    }
+    colors[i] = `rgb(${srcRGBA[i * 4]},${srcRGBA[i * 4 + 1]},${srcRGBA[i * 4 + 2]})`;
+  }
+
+  particles = { n, size, px, py, vx, vy, sx, sy, tx, ty, moving, colors };
+  isPaused = false;
+  isReversed = false;
+  simTime = 0;
+  playPauseBtn.textContent = "PAUSE";
+  reverseBtn.textContent = "REVERSE";
+
+  const bucketHead = new Int32Array(n);
+  const bucketNext = new Int32Array(n);
+
+  function stepPhysics(dtScale) {
+    simTime = Math.min(1.0, simTime + 0.004 * dtScale);
+    const attract = 0.015 * dtScale * (0.4 + 3.2 * simTime * simTime);
+    const repel = Math.max(0, 1 - Math.max(0, (simTime - 0.75) / 0.25)) * 0.22 * dtScale;
+    const damping = Math.pow(0.85, dtScale);
+
+    const gxArr = isReversed ? sx : tx;
+    const gyArr = isReversed ? sy : ty;
+
+    bucketHead.fill(-1);
+    for (let i = 0; i < n; i++) {
+      const cx = Math.max(0, Math.min(size - 1, Math.round(px[i])));
+      const cy = Math.max(0, Math.min(size - 1, Math.round(py[i])));
+      const cell = cy * size + cx;
+      bucketNext[i] = bucketHead[cell];
+      bucketHead[cell] = i;
+    }
+
+    for (let i = 0; i < n; i++) {
+      if (!moving[i]) continue;
+
+      let fx = (gxArr[i] - px[i]) * attract;
+      let fy = (gyArr[i] - py[i]) * attract;
+
+      if (repel > 0.001) {
+        const cx = Math.round(px[i]);
+        const cy = Math.round(py[i]);
+        for (let oy = -1; oy <= 1; oy++) {
+          const ny = cy + oy;
+          if (ny < 0 || ny >= size) continue;
+          for (let ox = -1; ox <= 1; ox++) {
+            const nx = cx + ox;
+            if (nx < 0 || nx >= size) continue;
+            let j = bucketHead[ny * size + nx];
+            while (j !== -1) {
+              if (j !== i) {
+                const dx = px[i] - px[j];
+                const dy = py[i] - py[j];
+                const d2 = dx * dx + dy * dy;
+                if (d2 > 1e-6 && d2 < 1.32) {
+                  const d = Math.sqrt(d2);
+                  const push = ((1.15 - d) / d) * repel;
+                  fx += dx * push;
+                  fy += dy * push;
+                }
+              }
+              j = bucketNext[j];
+            }
+          }
+        }
+      }
+
+      vx[i] = (vx[i] + fx) * damping;
+      vy[i] = (vy[i] + fy) * damping;
+      px[i] = Math.max(0, Math.min(size - 1, px[i] + vx[i]));
+      py[i] = Math.max(0, Math.min(size - 1, py[i] + vy[i]));
+    }
+  }
+
+  function renderFrame() {
+    const scale = mainCanvas.width / size;
+    mainCtx.fillStyle = "#141413";
+    mainCtx.fillRect(0, 0, mainCanvas.width, mainCanvas.height);
+
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < n; i++) {
+        if (moving[i] !== pass) continue;
+        mainCtx.fillStyle = colors[i];
+        mainCtx.fillRect(px[i] * scale, py[i] * scale, Math.ceil(scale), Math.ceil(scale));
+      }
+    }
+  }
+
+  function loop() {
+    if (!isPaused) {
+      stepPhysics(parseFloat(speedSlider.value));
+    }
+    renderFrame();
+    animId = requestAnimationFrame(loop);
+  }
+  loop();
+
+  particles.stepPhysics = stepPhysics;
+  particles.renderFrame = renderFrame;
+}
+
+playPauseBtn.addEventListener("click", () => {
+  isPaused = !isPaused;
+  playPauseBtn.textContent = isPaused ? "PLAY" : "PAUSE";
+  statusText.textContent = isPaused ? "PAUSED" : "SIMULATION ACTIVE";
+});
+
+reverseBtn.addEventListener("click", () => {
+  if (!particles) return;
+  isReversed = !isReversed;
+  simTime = 0;
+  isPaused = false;
+  playPauseBtn.textContent = "PAUSE";
+  reverseBtn.textContent = isReversed ? "FORWARD" : "REVERSE";
+  statusText.textContent = isReversed ? "REVERSING TO SOURCE" : "MORPHING TO TARGET";
+  for (let i = 0; i < particles.n; i++) {
+    if (particles.moving[i]) {
+      particles.vx[i] += (Math.random() - 0.5) * 0.25;
+      particles.vy[i] += (Math.random() - 0.5) * 0.25;
+    }
+  }
+});
+
+// --- 4. Client-Side GIF Exporter (Full Morph + Start/End Hold) ---
+saveGifBtn.addEventListener("click", async () => {
+  if (!particles) return;
+  saveGifBtn.disabled = true;
+  const wasPaused = isPaused;
+  isPaused = true;
+
+  // Reset particles to starting positions
+  for (let i = 0; i < particles.n; i++) {
+    particles.px[i] = particles.sx[i];
+    particles.py[i] = particles.sy[i];
+    particles.vx[i] = 0;
+    particles.vy[i] = 0;
+  }
+  isReversed = false;
+  simTime = 0;
+
+  const frames = [];
+  const holdStartFrames = 10;   // Brief pause on source image
+  const motionFrames = 140;     // Enough steps for simTime to reach 1.0 and settle
+  const holdEndFrames = 20;     // Pause on completed target image before looping
+  const totalFrames = holdStartFrames + motionFrames + holdEndFrames;
+
+  // 1. Capture starting hold
+  particles.renderFrame();
+  const startData = mainCtx.getImageData(0, 0, mainCanvas.width, mainCanvas.height);
+  for (let f = 0; f < holdStartFrames; f++) {
+    frames.push(startData);
+  }
+
+  // 2. Capture full morph animation
+  for (let f = 0; f < motionFrames; f++) {
+    statusText.textContent = `CAPTURING FRAME ${holdStartFrames + f + 1}/${totalFrames}...`;
+    particles.stepPhysics(2.0);
+    particles.renderFrame();
+    frames.push(mainCtx.getImageData(0, 0, mainCanvas.width, mainCanvas.height));
+    await new Promise((r) => setTimeout(r, 0));
+  }
+
+  // 3. Snap cleanly to final target positions & hold
+  for (let i = 0; i < particles.n; i++) {
+    particles.px[i] = particles.tx[i];
+    particles.py[i] = particles.ty[i];
+    particles.vx[i] = 0;
+    particles.vy[i] = 0;
+  }
+  particles.renderFrame();
+  const endData = mainCtx.getImageData(0, 0, mainCanvas.width, mainCanvas.height);
+  for (let f = 0; f < holdEndFrames; f++) {
+    frames.push(endData);
+  }
+
+  statusText.textContent = "ENCODING GIF89A STREAM...";
+  await new Promise((r) => setTimeout(r, 10));
+  const blob = encodeSimpleGIF(frames, mainCanvas.width, mainCanvas.height, 4);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "morphify.gif";
+  a.click();
+
+  statusText.textContent = "EXPORT COMPLETE (MORPHIFY.GIF)";
+  saveGifBtn.disabled = false;
+  isPaused = wasPaused;
+});
+
+function encodeSimpleGIF(frames, w, h, delayCs) {
+  const bytes = [];
+  const writeStr = (s) => { for (let i = 0; i < s.length; i++) bytes.push(s.charCodeAt(i)); };
+  const writeU16 = (v) => { bytes.push(v & 255, (v >> 8) & 255); };
+
+  writeStr("GIF89a");
+  writeU16(w);
+  writeU16(h);
+  bytes.push(0xf7, 0, 0);
+
+  for (let r = 0; r < 6; r++)
+    for (let g = 0; g < 6; g++)
+      for (let b = 0; b < 6; b++)
+        bytes.push(r * 51, g * 51, b * 51);
+  for (let i = 216; i < 256; i++) bytes.push(0, 0, 0);
+
+  bytes.push(0x21, 0xff, 0x0b);
+  writeStr("NETSCAPE2.0");
+  bytes.push(0x03, 0x01, 0x00, 0x00, 0x00);
+
+  for (const frame of frames) {
+    bytes.push(0x21, 0xf9, 0x04, 0x00);
+    writeU16(delayCs);
+    bytes.push(0x00, 0x00);
+
+    bytes.push(0x2c);
+    writeU16(0); writeU16(0); writeU16(w); writeU16(h);
+    bytes.push(0x00, 0x08);
+
+    const data = frame.data;
+    const pixels = w * h;
+    const subBlocks = [];
+    let bitBuf = 0, bitCnt = 0;
+    const pushCode = (code) => {
+      bitBuf |= code << bitCnt;
+      bitCnt += 9;
+      while (bitCnt >= 8) {
+        subBlocks.push(bitBuf & 255);
+        bitBuf >>= 8;
+        bitCnt -= 8;
+      }
+    };
+
+    pushCode(256);
+    for (let i = 0; i < pixels; i++) {
+      if (i > 0 && i % 250 === 0) pushCode(256);
+      const r = Math.round(data[i * 4] / 51);
+      const g = Math.round(data[i * 4 + 1] / 51);
+      const b = Math.round(data[i * 4 + 2] / 51);
+      pushCode(r * 36 + g * 6 + b);
+    }
+    pushCode(257);
+    if (bitCnt > 0) subBlocks.push(bitBuf & 255);
+
+    for (let i = 0; i < subBlocks.length; i += 255) {
+      const chunk = subBlocks.slice(i, i + 255);
+      bytes.push(chunk.length, ...chunk);
+    }
+    bytes.push(0x00);
+  }
+  bytes.push(0x3b);
+  return new Blob([new Uint8Array(bytes)], { type: "image/gif" });
+}
